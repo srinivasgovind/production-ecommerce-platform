@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from store.catalog.endpoints import router as catalog_router
 from store.config import Settings, get_settings
 from store.core.db import create_engine, create_session_factory, database_check
 from store.core.health import router as health_router
 from store.core.logs import configure_logging
 from store.core.middleware import RequestContextMiddleware
+from store.core.problems import register_problem_handlers
 
 
 @asynccontextmanager
@@ -41,7 +43,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings  # one place to reach config at run time
     app.state.readiness_checks = {}  # name → async check; lifespan adds "database"
     app.add_middleware(RequestContextMiddleware)  # wraps EVERY request (pure ASGI)
+    register_problem_handlers(app)  # one error shape (RFC 9457) for every failure
     app.include_router(health_router)
+    app.include_router(catalog_router)
     return app
 
 

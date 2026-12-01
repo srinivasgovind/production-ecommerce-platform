@@ -3,6 +3,8 @@
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
+PG_BIGINT_MAX = 2**63 - 1  # largest Postgres BIGINT: ids above this can never exist
+
 
 class Base(DeclarativeBase):
     # Fixed names for constraints/indexes, so migrations can find and drop them on every DB.
