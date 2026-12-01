@@ -10,7 +10,7 @@ log = structlog.get_logger()
 router = APIRouter(tags=["health"])
 
 ReadinessCheck = Callable[[], Awaitable[None]]  # an async function that raises if not usable
-CHECK_TIMEOUT_S = 1.0  # a hanging dependency must not hang the readiness probe
+DEFAULT_CHECK_TIMEOUT_S = 1.0  # a hanging dependency must not hang the readiness probe
 
 
 @router.get("/health")
@@ -20,9 +20,9 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-async def _run_check(name: str, check: ReadinessCheck) -> tuple[str, str]:
+async def _run_check(name: str, check: ReadinessCheck, timeout_s: float) -> tuple[str, str]:
     try:
-        await asyncio.wait_for(check(), timeout=CHECK_TIMEOUT_S)
+        await asyncio.wait_for(check(), timeout=timeout_s)
         return name, "ok"
     except Exception as exc:  # timeout or any error = not ready (but never crash the probe)
         log.warning("readiness_check_failed", check=name, error=type(exc).__name__)
@@ -33,7 +33,8 @@ async def _run_check(name: str, check: ReadinessCheck) -> tuple[str, str]:
 async def ready(request: Request, response: Response) -> dict[str, str | dict[str, str]]:
     # Readiness: can we serve traffic now? Failing = "stop sending me requests", not "kill me".
     checks: dict[str, ReadinessCheck] = request.app.state.readiness_checks
-    results = dict(await asyncio.gather(*(_run_check(n, c) for n, c in checks.items())))
+    timeout_s: float = getattr(request.app.state, "readiness_timeout_s", DEFAULT_CHECK_TIMEOUT_S)
+    results = dict(await asyncio.gather(*(_run_check(n, c, timeout_s) for n, c in checks.items())))
 
     if all(result == "ok" for result in results.values()):
         return {"status": "ready", "checks": results}

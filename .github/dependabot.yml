@@ -1,0 +1,7 @@
+# Pinned SHAs never update themselves: Dependabot opens a PR when an action has a new release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

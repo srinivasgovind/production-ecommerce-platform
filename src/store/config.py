@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -22,6 +22,16 @@ class Settings(BaseSettings):
     db_user: str = "store"
     db_name: str = "store"
     db_password: SecretStr  # no default: missing DB_PASSWORD = startup error; hidden when printed
+
+    # Connection pool, per app process. Sizing: requests/s x query time, and
+    # (pool_size + max_overflow) x instances must stay below Postgres max_connections.
+    db_pool_size: int = Field(default=5, ge=1)  # DB_POOL_SIZE
+    db_max_overflow: int = Field(default=5, ge=0)  # DB_MAX_OVERFLOW
+    db_pool_timeout_s: float = Field(default=2.0, gt=0)  # DB_POOL_TIMEOUT_S (library default: 30)
+    db_connect_timeout_s: float = Field(default=3.0, gt=0)  # DB_CONNECT_TIMEOUT_S
+
+    # Must stay below the load balancer's health-check timeout, or the LB sees a hang, not a 503.
+    readiness_check_timeout_s: float = Field(default=1.0, gt=0)  # READINESS_CHECK_TIMEOUT_S
 
     @property
     def database_url(self) -> URL:

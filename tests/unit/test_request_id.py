@@ -49,3 +49,32 @@ def test_logs_one_access_line_per_request(client: TestClient) -> None:
     assert len(access) == 1
     assert access[0]["status"] == 200
     assert access[0]["path"] == "/health"
+
+
+def test_crash_returns_safe_problem_with_request_id() -> None:
+    app = create_app()
+
+    async def boom() -> None:
+        raise RuntimeError("db password is hunter2")  # an internal detail that must not leak
+
+    app.add_api_route("/boom", boom)
+    client = TestClient(app)
+
+    with capture_logs() as logs:
+        response = client.get("/boom", headers={"X-Request-ID": "trace-500"})
+
+    assert response.status_code == 500
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["X-Request-ID"] == "trace-500"  # the crash is traceable
+    assert response.json() == {
+        "type": "about:blank",
+        "title": "Internal Server Error",
+        "status": 500,
+        "instance": "/boom",
+        "request_id": "trace-500",
+    }
+    assert "hunter2" not in response.text  # no internals leak
+    events = [entry["event"] for entry in logs]
+    assert events.count("unhandled_error") == 1  # logged once, with the traceback
+    access = [entry for entry in logs if entry["event"] == "request"]
+    assert access[0]["status"] == 500  # the access line still appears, with the real status

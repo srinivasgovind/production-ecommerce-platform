@@ -9,6 +9,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from store.config import get_settings
+from store.models import Base  # importing the package registers every table
 
 config = context.config
 if config.config_file_name is not None:
@@ -17,7 +18,7 @@ if config.config_file_name is not None:
 # Same DB address as the app (DB_HOST, DB_PASSWORD, ...): one source of truth, no URL in .ini
 database_url = get_settings().database_url
 
-target_metadata = None  # step 4: our table models' metadata, so Alembic can autogenerate changes
+target_metadata = Base.metadata  # our tables: autogenerate compares these with the real DB
 
 
 def run_migrations_offline() -> None:

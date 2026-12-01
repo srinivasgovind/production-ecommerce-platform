@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from store.api import health as health_module
+from store.config import Settings
 from store.main import create_app
 
 
@@ -50,8 +50,8 @@ def test_ready_returns_503_when_a_check_fails(app: FastAPI) -> None:
     assert response.json()["checks"] == {"database": "failed", "cache": "ok"}
 
 
-def test_ready_times_out_a_hanging_check(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(health_module, "CHECK_TIMEOUT_S", 0.05)  # keep the test fast
+def test_ready_times_out_a_hanging_check() -> None:
+    app = create_app(Settings(readiness_check_timeout_s=0.05))  # short timeout: fast test
     app.state.readiness_checks = {"database": hanging_check}
 
     response = TestClient(app).get("/ready")

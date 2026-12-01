@@ -7,8 +7,8 @@ Create Date: 2026-11-26 06:59:13.988235
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa  # noqa: F401 (used by most migrations, not by empty ones)
-from alembic import op  # noqa: F401
+import sqlalchemy as sa
+from alembic import op
 
 # Revision chain: each migration points to the one before it (like a git parent).
 revision: str = "92ea717f4871"

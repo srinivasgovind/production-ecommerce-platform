@@ -24,17 +24,17 @@ Python 3.12 · FastAPI · PostgreSQL · Redis · Docker · GitHub Actions · AWS
 ## Project layout
 ```
 src/store/
-├── main.py          # app factory + lifespan (DB pool created at startup, closed at shutdown)
-├── config.py        # settings from env vars, validated at startup
-├── db.py            # async engine (connection pool) + DB readiness check
-├── api/             # HTTP in/out: requests → service calls, results → status codes
-├── services/        # business rules (no HTTP, no SQL)
-├── domain/          # what things ARE: Product, Order
-└── repositories/    # the only layer that knows how data is stored
-tests/unit/          # fast tests, no database
-tests/integration/   # tests against real Postgres (S0 step 6)
-migrations/          # Alembic: versioned database schema changes
+├── main.py        # composition root: app factory + lifespan
+├── config.py      # settings from env vars, validated at startup
+├── core/          # app-agnostic: db pool, unit of work, errors (RFC 9457), health, middleware, logging
+├── models/        # all database tables (one place, for Alembic)
+└── catalog/       # feature: endpoints → service → domain ← repository
+tests/unit/        # fast tests with in-memory fakes, no database
+migrations/        # Alembic: versioned, lock-safe schema changes
+docs/              # architecture.md (rules + how to add a feature), adr/ (decisions)
 ```
+See [docs/architecture.md](docs/architecture.md) for the layer rules (enforced in CI by import-linter) and
+[docs/adr/](docs/adr/) for why the code is shaped this way.
 
 ## Local setup
 Requires [uv](https://docs.astral.sh/uv/) and Docker. uv installs the pinned Python (3.12) and exact dependencies from `uv.lock`.
@@ -56,4 +56,4 @@ uv run uvicorn store.main:app --reload --no-access-log   # API → http://127.0.
 | `GET /ready` | database `SELECT 1`, 1 s timeout | `503` + which check failed | load balancer routing (readiness) |
 
 ## Quality gates
-Every commit (pre-commit) and every PR (GitHub Actions CI) runs: **gitleaks** (secrets), **ruff** (lint + format, including blocking calls in async code), **mypy --strict** (types) and **pytest**.
+Every commit (pre-commit) and every PR (GitHub Actions CI) runs: **gitleaks** (secrets), **ruff** (lint + format, plus security, pytest-style and blocking-call-in-async rules), **mypy --strict** (types), **import-linter** (architecture rules) and **pytest**. CI actions are pinned to commit SHAs and kept current by Dependabot.
