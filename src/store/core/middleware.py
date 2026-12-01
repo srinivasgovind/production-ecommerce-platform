@@ -4,6 +4,7 @@ For every HTTP request: a request ID on every log line and on every response (ev
 one access log line, and a safe 500 problem response for any crash nothing else handled.
 """
 
+import asyncio
 import re
 import time
 import uuid
@@ -17,6 +18,7 @@ from store.core.problems import problem_response
 log = structlog.get_logger()
 
 REQUEST_ID_HEADER = "X-Request-ID"
+CLIENT_CLOSED_REQUEST = 499  # nginx convention: the client went away before we answered
 _SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # letters, digits, dashes; max 64 chars
 
 
@@ -56,6 +58,10 @@ class RequestContextMiddleware:
 
         try:
             await self.app(scope, receive, send_with_request_id)
+        except asyncio.CancelledError:
+            if not response_started:
+                status = CLIENT_CLOSED_REQUEST  # don't count disconnects as server errors
+            raise  # cancellation must always propagate
         except Exception:
             log.exception("unhandled_error", method=scope["method"], path=scope["path"])
             if response_started:

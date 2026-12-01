@@ -34,7 +34,9 @@ class Product(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     # RESTRICT: a category with products can't be deleted; move or archive the products first.
     category_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("categories.id", ondelete="RESTRICT")
+        BigInteger,
+        ForeignKey("categories.id", ondelete="RESTRICT"),
+        index=True,  # Postgres never indexes FK columns itself: filters + the RESTRICT check
     )
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, server_default="")
@@ -44,6 +46,10 @@ class Product(Base):
     variants: Mapped[list["Variant"]] = relationship(
         back_populates="product",
         order_by="Variant.id",  # stable order in responses
+        # Let Postgres's ON DELETE CASCADE remove variants. Without these, session.delete(product)
+        # loads every variant and sets product_id = NULL first, which violates NOT NULL.
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
 
@@ -60,7 +66,9 @@ class Variant(Base):
     # CASCADE: variants only exist inside their product. (Sold variants will be protected by
     # order lines pointing at them, and products get archived, not deleted, in real use.)
     product_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("products.id", ondelete="CASCADE")
+        BigInteger,
+        ForeignKey("products.id", ondelete="CASCADE"),
+        index=True,  # loading a product's variants + the CASCADE delete both look up by this
     )
     sku: Mapped[str] = mapped_column(String(64), unique=True)  # warehouse barcode: "TEE-BLK-M"
     size: Mapped[str | None] = mapped_column(String(20))  # None = one-size item

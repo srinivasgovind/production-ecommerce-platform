@@ -30,7 +30,7 @@ def problem_response(
     """Build a problem response. type "about:blank" = the HTTP status itself names the problem."""
     body: dict[str, Any] = {
         "type": "about:blank",
-        "title": HTTPStatus(status).phrase,  # 404 → "Not Found"
+        "title": _title(status),  # 404 → "Not Found"
         "status": status,
     }
     if detail is not None:
@@ -42,6 +42,13 @@ def problem_response(
         body["request_id"] = request_id  # extension member: quote it to support
     body.update(extensions or {})  # problem-specific extra members, e.g. validation "errors"
     return JSONResponse(body, status_code=status, media_type=PROBLEM_CONTENT_TYPE)
+
+
+def _title(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:  # non-standard codes (e.g. 499, 520) must not crash the error handler
+        return "Error"
 
 
 class Problem(BaseModel):
@@ -88,7 +95,9 @@ async def _http_error(request: Request, exc: Exception) -> Response:
     # Framework errors (unknown route 404, wrong method 405) get the same shape as ours.
     if not isinstance(exc, HTTPException):
         raise exc
-    response = problem_response(exc.status_code, detail=exc.detail, instance=request.url.path)
+    # `detail` is a string in our contract; structured details would break clients' parsing.
+    detail = exc.detail if isinstance(exc.detail, str) else None
+    response = problem_response(exc.status_code, detail=detail, instance=request.url.path)
     response.headers.update(exc.headers or {})  # e.g. "Allow" on a 405
     return response
 

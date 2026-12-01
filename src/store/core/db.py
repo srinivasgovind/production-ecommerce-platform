@@ -30,6 +30,9 @@ def create_engine(
         max_overflow=max_overflow,  # extra connections during a spike, closed afterwards
         pool_timeout=pool_timeout_s,  # all busy this long -> raise instead of hanging
         connect_args={"timeout": connect_timeout_s},  # give up opening a NEW connection
+        # Test each connection as it leaves the pool (one tiny round trip), so a DB restart or
+        # failover costs reconnects, not 500s for the requests that draw dead connections.
+        pool_pre_ping=True,
     )
 
 
@@ -38,8 +41,11 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
     return async_sessionmaker(engine, expire_on_commit=False)  # keep loaded values after commit
 
 
-def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
-    """FastAPI dependency: the session factory the lifespan built at startup (typed access)."""
+async def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """FastAPI dependency: the session factory the lifespan built at startup (typed access).
+
+    async def: FastAPI runs plain `def` dependencies in a thread pool; this does no blocking work.
+    """
     factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
     return factory
 

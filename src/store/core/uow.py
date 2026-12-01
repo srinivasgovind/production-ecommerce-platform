@@ -7,7 +7,10 @@ Services depend on a UnitOfWork, not on sessions or repositories. Leaving the
 from types import TracebackType
 from typing import Protocol, Self
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+log = structlog.get_logger()
 
 
 class UnitOfWork(Protocol):
@@ -50,6 +53,11 @@ class SqlUnitOfWork:
             return
         try:
             await session.rollback()  # no-op after commit(); undoes everything otherwise
+        except Exception:
+            if exc is None:
+                raise  # nothing else went wrong: this IS the error
+            # Already failing (e.g. the DB dropped): keep the ORIGINAL error, log this one.
+            log.warning("uow_rollback_failed", original_error=type(exc).__name__, exc_info=True)
         finally:
             await session.close()  # the connection goes back to the pool right here
 

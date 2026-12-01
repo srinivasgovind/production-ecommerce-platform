@@ -16,7 +16,7 @@ from store.core.db import get_session_factory
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 
 
-def get_catalog_service(session_factory: SessionFactoryDep) -> CatalogService:
+async def get_catalog_service(session_factory: SessionFactoryDep) -> CatalogService:
     return CatalogService(SqlCatalogUnitOfWork(session_factory))
 
 
