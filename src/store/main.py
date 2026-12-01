@@ -5,18 +5,26 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from store.api.health import router as health_router
-from store.api.middleware import request_context
 from store.config import Settings, get_settings
-from store.db import create_engine, database_check
-from store.logs import configure_logging
+from store.core.db import create_engine, create_session_factory, database_check
+from store.core.health import router as health_router
+from store.core.logs import configure_logging
+from store.core.middleware import request_context
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Startup (before yield) and shutdown (after yield) of one app process."""
-    engine = create_engine(app.state.settings)
+    settings: Settings = app.state.settings
+    engine = create_engine(
+        settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout_s=settings.db_pool_timeout_s,
+        connect_timeout_s=settings.db_connect_timeout_s,
+    )
     app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
     app.state.readiness_checks["database"] = database_check(engine)
     try:
         yield  # the app serves requests while paused here

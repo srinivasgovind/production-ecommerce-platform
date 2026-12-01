@@ -58,3 +58,12 @@ def test_password_is_hidden_when_printed() -> None:
 
     assert "test-only" not in repr(settings)  # logs/tracebacks show ********** instead
     assert "test-only" not in str(settings.database_url)
+
+
+def test_zero_pool_size_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DB_POOL_SIZE", "0")  # a pool with no connections can't serve anything
+
+    with pytest.raises(ValidationError) as excinfo:
+        Settings()
+
+    assert excinfo.value.errors()[0]["loc"] == ("db_pool_size",)

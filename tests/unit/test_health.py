@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from store.api import health as health_module
+from store.core import health as health_module
 from store.main import create_app
 
 

@@ -49,7 +49,11 @@ class Product(Base):
     description: Mapped[str] = mapped_column(Text, server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    variants: Mapped[list["Variant"]] = relationship(back_populates="product")
+    category: Mapped[Category] = relationship()
+    variants: Mapped[list["Variant"]] = relationship(
+        back_populates="product",
+        order_by="Variant.id",  # stable order in responses
+    )
 
 
 class Variant(Base):
