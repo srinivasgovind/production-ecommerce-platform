@@ -7,8 +7,8 @@ Create Date: ${create_date}
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa  # noqa: F401 (used by most migrations, not by empty ones)
-from alembic import op  # noqa: F401
+import sqlalchemy as sa
+from alembic import op
 ${imports if imports else ""}
 # Revision chain: each migration points to the one before it (like a git parent).
 revision: str = ${repr(up_revision)}

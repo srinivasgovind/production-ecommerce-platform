@@ -32,7 +32,10 @@ class Product(Base):
     __tablename__ = "products"
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    category_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("categories.id"))
+    # RESTRICT: a category with products can't be deleted; move or archive the products first.
+    category_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("categories.id", ondelete="RESTRICT")
+    )
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -54,7 +57,11 @@ class Variant(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"))
+    # CASCADE: variants only exist inside their product. (Sold variants will be protected by
+    # order lines pointing at them, and products get archived, not deleted, in real use.)
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="CASCADE")
+    )
     sku: Mapped[str] = mapped_column(String(64), unique=True)  # warehouse barcode: "TEE-BLK-M"
     size: Mapped[str | None] = mapped_column(String(20))  # None = one-size item
     color: Mapped[str | None] = mapped_column(String(30))
