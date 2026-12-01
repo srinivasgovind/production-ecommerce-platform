@@ -18,6 +18,7 @@ from store.core.errors import DomainError, NotFoundError
 log = structlog.get_logger()
 
 PROBLEM_CONTENT_TYPE = "application/problem+json"  # RFC 9457 media type
+NO_BODY_STATUSES = {204, 304}  # responses that must never carry a body
 
 
 def problem_response(
@@ -62,8 +63,24 @@ class Problem(BaseModel):
     request_id: str | None = None
 
 
+class ValidationErrorItem(BaseModel):
+    loc: list[str | int]  # where: ["path", "product_id"]
+    msg: str  # what: "Input should be greater than 0"
+    type: str  # machine-readable: "greater_than"
+
+
+class ValidationProblem(Problem):
+    """The 422 body: a problem plus the list of invalid fields."""
+
+    errors: list[ValidationErrorItem]
+
+
 # Add to a route's `responses=` so /docs shows the error shape and media type.
 PROBLEM_DOC: dict[str, Any] = {"model": Problem, "content": {PROBLEM_CONTENT_TYPE: {}}}
+VALIDATION_PROBLEM_DOC: dict[str, Any] = {
+    "model": ValidationProblem,
+    "content": {PROBLEM_CONTENT_TYPE: {}},
+}
 
 
 async def _not_found(request: Request, exc: Exception) -> Response:
@@ -95,6 +112,8 @@ async def _http_error(request: Request, exc: Exception) -> Response:
     # Framework errors (unknown route 404, wrong method 405) get the same shape as ours.
     if not isinstance(exc, HTTPException):
         raise exc
+    if exc.status_code in NO_BODY_STATUSES:  # HTTP forbids a body here (as Starlette does)
+        return Response(status_code=exc.status_code, headers=exc.headers)
     # `detail` is a string in our contract; structured details would break clients' parsing.
     detail = exc.detail if isinstance(exc.detail, str) else None
     response = problem_response(exc.status_code, detail=detail, instance=request.url.path)

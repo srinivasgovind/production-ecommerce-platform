@@ -51,15 +51,26 @@ class SqlUnitOfWork:
         session, self._session = self._session, None
         if session is None:
             return
-        try:
-            await session.rollback()  # no-op after commit(); undoes everything otherwise
-        except Exception:
-            if exc is None:
-                raise  # nothing else went wrong: this IS the error
-            # Already failing (e.g. the DB dropped): keep the ORIGINAL error, log this one.
-            log.warning("uow_rollback_failed", original_error=type(exc).__name__, exc_info=True)
-        finally:
-            await session.close()  # the connection goes back to the pool right here
+        self._unbind()  # repositories must not outlive their session: misuse fails loudly
+
+        # rollback: a no-op after commit(), undoes everything otherwise.
+        # close: the connection goes back to the pool. Always attempt both.
+        cleanup_errors: list[Exception] = []
+        for cleanup in (session.rollback, session.close):
+            try:
+                await cleanup()
+            except Exception as error:  # e.g. the connection already died
+                cleanup_errors.append(error)
+        if not cleanup_errors:
+            return
+        if exc is None:
+            raise cleanup_errors[0]  # nothing else went wrong: this IS the error
+        # Already failing: keep the ORIGINAL error for the caller, record the cleanup ones.
+        log.warning(
+            "uow_cleanup_failed",
+            original_error=type(exc).__name__,
+            cleanup_errors=[type(error).__name__ for error in cleanup_errors],
+        )
 
     async def commit(self) -> None:
         if self._session is None:
@@ -68,3 +79,6 @@ class SqlUnitOfWork:
 
     def _bind(self, session: AsyncSession) -> None:
         """Hook: create this feature's repositories on the session (override in subclasses)."""
+
+    def _unbind(self) -> None:
+        """Hook: drop the repositories when the session closes (override with _bind)."""

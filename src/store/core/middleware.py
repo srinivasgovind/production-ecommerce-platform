@@ -47,13 +47,14 @@ class RequestContextMiddleware:
 
         status = 500  # stays 500 unless a response actually starts
         response_started = False
+        failed = False  # True when the request crashed, even after a 200 had started streaming
         start = time.perf_counter()
 
         async def send_with_request_id(message: Message) -> None:
             nonlocal status, response_started
             if message["type"] == "http.response.start":  # first message: status + headers
                 status, response_started = message["status"], True
-                MutableHeaders(scope=message).append(REQUEST_ID_HEADER, request_id)
+                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id  # set, not append
             await send(message)
 
         try:
@@ -63,6 +64,7 @@ class RequestContextMiddleware:
                 status = CLIENT_CLOSED_REQUEST  # don't count disconnects as server errors
             raise  # cancellation must always propagate
         except Exception:
+            failed = True
             log.exception("unhandled_error", method=scope["method"], path=scope["path"])
             if response_started:
                 raise  # headers already sent: nothing safe to replace them with
@@ -75,5 +77,6 @@ class RequestContextMiddleware:
                 method=scope["method"],
                 path=scope["path"],
                 status=status,
+                failed=failed,
                 duration_ms=round((time.perf_counter() - start) * 1000, 1),
             )

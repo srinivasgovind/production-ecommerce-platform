@@ -34,6 +34,9 @@ class SqlCatalogUnitOfWork(SqlUnitOfWork):
     def _bind(self, session: AsyncSession) -> None:
         self.products = SqlProductRepository(session)
 
+    def _unbind(self) -> None:
+        del self.products  # uow.products outside `async with` → AttributeError, not a leak
+
 
 def _to_domain(row: models.Product) -> Product:
     """Table row → domain object. Stops SQLAlchemy objects leaking into other layers."""
