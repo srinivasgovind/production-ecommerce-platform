@@ -1,5 +1,6 @@
 """Database access: one engine (= connection pool) per app process, created at startup."""
 
+from fastapi import Request
 from sqlalchemy import URL, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -35,6 +36,12 @@ def create_engine(
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     """Makes a new session (one unit of work) on demand; each borrows from the engine's pool."""
     return async_sessionmaker(engine, expire_on_commit=False)  # keep loaded values after commit
+
+
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """FastAPI dependency: the session factory the lifespan built at startup (typed access)."""
+    factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
+    return factory
 
 
 def database_check(engine: AsyncEngine) -> ReadinessCheck:

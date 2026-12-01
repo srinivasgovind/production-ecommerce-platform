@@ -6,6 +6,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from store import models
 from store.catalog.domain import Product, Variant
+from store.core.uow import SqlUnitOfWork
 
 
 class SqlProductRepository:
@@ -23,6 +24,15 @@ class SqlProductRepository:
         )
         row = await self._session.scalar(stmt)  # first result or None
         return _to_domain(row) if row is not None else None
+
+
+class SqlCatalogUnitOfWork(SqlUnitOfWork):
+    """Catalog's repositories, all on the unit of work's single session."""
+
+    products: SqlProductRepository
+
+    def _bind(self, session: AsyncSession) -> None:
+        self.products = SqlProductRepository(session)
 
 
 def _to_domain(row: models.Product) -> Product:
