@@ -36,7 +36,15 @@ select = [
     "UP",      # pyupgrade: use modern Python 3.12 syntax
     "SIM",     # simplify: needlessly complex code
     "ASYNC",   # blocking calls inside async def (time.sleep, requests): errors doc topic 3
+    "S",       # bandit: security smells (hardcoded secrets, unsafe calls, SQL built from strings)
+    "PT",      # pytest style: fixtures, raises, parametrize done the standard way
+    "C4",      # comprehensions: simpler, faster list/dict/set building
+    "PERF",    # performance anti-patterns in loops
+    "RUF",     # ruff-specific checks (unused noqa, mutable class defaults, ...)
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest checks things
 
 # ---------- mypy: type checker ----------
 [tool.mypy]
@@ -53,8 +61,36 @@ addopts = "-ra --strict-markers --import-mode=importlib"   # summary of skips/fa
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
+    "import-linter>=2.17",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+# ---------- import-linter: architecture rules, checked on every commit and in CI ----------
+[tool.importlinter]
+root_package = "store"
+include_external_packages = true  # lets a contract forbid third-party imports (sqlalchemy, fastapi)
+
+[[tool.importlinter.contracts]]
+name = "core is app-agnostic: no features, no models, no app config"
+type = "forbidden"
+source_modules = ["store.core"]
+forbidden_modules = ["store.catalog", "store.models", "store.config", "store.main"]
+
+[[tool.importlinter.contracts]]
+name = "catalog layers only call downward (| = siblings that must not import each other)"
+type = "layers"
+layers = [
+    "store.catalog.endpoints",
+    "store.catalog.dependencies | store.catalog.schemas",
+    "store.catalog.service | store.catalog.repository",
+    "store.catalog.domain | store.catalog.errors",
+]
+
+[[tool.importlinter.contracts]]
+name = "catalog domain is pure: no database, no web framework"
+type = "forbidden"
+source_modules = ["store.catalog.domain", "store.catalog.errors"]
+forbidden_modules = ["sqlalchemy", "fastapi", "starlette", "store.models"]

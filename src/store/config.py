@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     db_pool_timeout_s: float = Field(default=2.0, gt=0)  # DB_POOL_TIMEOUT_S (library default: 30)
     db_connect_timeout_s: float = Field(default=3.0, gt=0)  # DB_CONNECT_TIMEOUT_S
 
+    # Must stay below the load balancer's health-check timeout, or the LB sees a hang, not a 503.
+    readiness_check_timeout_s: float = Field(default=1.0, gt=0)  # READINESS_CHECK_TIMEOUT_S
+
     @property
     def database_url(self) -> URL:
         """Full connection address, built from the parts (special characters are escaped)."""

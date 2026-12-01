@@ -16,11 +16,11 @@ jobs:
     env:
       DB_PASSWORD: ci-only-not-a-secret # required setting; CI has no .env (real DB comes in step 6)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # full history so gitleaks can scan every commit
 
-      - uses: astral-sh/setup-uv@v6 # installs uv; Python comes from .python-version
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0; installs uv
 
       - name: Install exact dependencies
         run: uv sync --locked # fails if uv.lock is out of date with pyproject.toml

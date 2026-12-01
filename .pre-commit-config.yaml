@@ -34,3 +34,9 @@ repos:
         language: system
         types: [python]
         pass_filenames: false # check the whole project, not just changed files
+      - id: import-linter
+        name: import-linter (architecture rules)
+        entry: uv run lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false # the rules are about the whole package graph

@@ -1,6 +1,5 @@
 """GET /products/{id} through the real app, with the service wired to in-memory fakes."""
 
-from collections.abc import Iterator
 from http import HTTPStatus
 from typing import Any
 
@@ -15,10 +14,10 @@ PROBLEM = "application/problem+json"
 
 
 @pytest.fixture
-def client(uow: Any) -> Iterator[TestClient]:
+def client(uow: Any) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_catalog_service] = lambda: CatalogService(uow)  # no DB
-    yield TestClient(app)
+    return TestClient(app)
 
 
 def test_returns_product_without_exposing_stock(client: TestClient) -> None:

@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Store API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings  # one place to reach config at run time
     app.state.readiness_checks = {}  # name → async check; lifespan adds "database"
+    app.state.readiness_timeout_s = settings.readiness_check_timeout_s
     app.add_middleware(RequestContextMiddleware)  # wraps EVERY request (pure ASGI)
     register_problem_handlers(app)  # one error shape (RFC 9457) for every failure
     app.include_router(health_router)
