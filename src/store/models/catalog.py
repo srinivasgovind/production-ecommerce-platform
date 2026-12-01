@@ -1,4 +1,4 @@
-"""Database tables (SQLAlchemy ORM). Only the repositories layer should import these."""
+"""Catalog tables: categories ─< products ─< variants. Only repositories should import these."""
 
 from datetime import datetime
 
@@ -9,25 +9,13 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Integer,
-    MetaData,
     String,
     Text,
     func,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-
-class Base(DeclarativeBase):
-    # Fixed names for constraints/indexes, so migrations can find and drop them on every DB.
-    metadata = MetaData(
-        naming_convention={
-            "pk": "pk_%(table_name)s",
-            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
-            "uq": "uq_%(table_name)s_%(column_0_name)s",
-            "ck": "ck_%(table_name)s_%(constraint_name)s",
-            "ix": "ix_%(column_0_label)s",
-        }
-    )
+from store.core.models import Base
 
 
 class Category(Base):

@@ -9,7 +9,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from store.config import get_settings
-from store.repositories.tables import Base
+from store.models import Base  # importing the package registers every table
 
 config = context.config
 if config.config_file_name is not None:
