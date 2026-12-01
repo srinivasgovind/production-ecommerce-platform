@@ -9,7 +9,7 @@ from store.config import Settings, get_settings
 from store.core.db import create_engine, create_session_factory, database_check
 from store.core.health import router as health_router
 from store.core.logs import configure_logging
-from store.core.middleware import request_context
+from store.core.middleware import RequestContextMiddleware
 
 
 @asynccontextmanager
@@ -40,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Store API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings  # one place to reach config at run time
     app.state.readiness_checks = {}  # name → async check; lifespan adds "database"
-    app.middleware("http")(request_context)  # wraps EVERY request
+    app.add_middleware(RequestContextMiddleware)  # wraps EVERY request (pure ASGI)
     app.include_router(health_router)
     return app
 

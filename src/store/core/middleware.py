@@ -1,12 +1,18 @@
-"""Request middleware: a request ID on every log line, plus one access log line per request."""
+"""Request context middleware (pure ASGI).
+
+For every HTTP request: a request ID on every log line and on every response (even crashes),
+one access log line, and a safe 500 problem response for any crash nothing else handled.
+"""
 
 import re
 import time
 import uuid
 
 import structlog
-from fastapi import Request, Response
-from starlette.middleware.base import RequestResponseEndpoint
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from store.core.problems import problem_response
 
 log = structlog.get_logger()
 
@@ -22,25 +28,46 @@ def _pick_request_id(incoming: str | None) -> str:
     return uuid.uuid4().hex
 
 
-async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
-    request_id = _pick_request_id(request.headers.get(REQUEST_ID_HEADER))
-    structlog.contextvars.clear_contextvars()  # empty this request's backpack first
-    structlog.contextvars.bind_contextvars(request_id=request_id)  # every log line now has it
+class RequestContextMiddleware:
+    """Pure ASGI (no BaseHTTPMiddleware): no extra task per request, safe with streaming."""
 
-    start = time.perf_counter()
-    try:
-        response = await call_next(request)  # run the endpoint
-    except Exception:
-        log.exception("request_failed", method=request.method, path=request.url.path)
-        raise  # don't swallow it: FastAPI still turns it into a 500
-    duration_ms = round((time.perf_counter() - start) * 1000, 1)
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
 
-    log.info(
-        "request",
-        method=request.method,
-        path=request.url.path,
-        status=response.status_code,
-        duration_ms=duration_ms,
-    )
-    response.headers[REQUEST_ID_HEADER] = request_id  # client/support can quote it
-    return response
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":  # lifespan and websockets pass straight through
+            await self.app(scope, receive, send)
+            return
+
+        request_id = _pick_request_id(Headers(scope=scope).get(REQUEST_ID_HEADER))
+        structlog.contextvars.clear_contextvars()  # empty this request's backpack first
+        structlog.contextvars.bind_contextvars(request_id=request_id)  # every log line has it
+
+        status = 500  # stays 500 unless a response actually starts
+        response_started = False
+        start = time.perf_counter()
+
+        async def send_with_request_id(message: Message) -> None:
+            nonlocal status, response_started
+            if message["type"] == "http.response.start":  # first message: status + headers
+                status, response_started = message["status"], True
+                MutableHeaders(scope=message).append(REQUEST_ID_HEADER, request_id)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_request_id)
+        except Exception:
+            log.exception("unhandled_error", method=scope["method"], path=scope["path"])
+            if response_started:
+                raise  # headers already sent: nothing safe to replace them with
+            # Last line of defense: generic body (no internals) + the request ID to quote.
+            response = problem_response(500, instance=scope["path"])
+            await response(scope, receive, send_with_request_id)
+        finally:
+            log.info(
+                "request",
+                method=scope["method"],
+                path=scope["path"],
+                status=status,
+                duration_ms=round((time.perf_counter() - start) * 1000, 1),
+            )
