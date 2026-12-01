@@ -27,11 +27,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
-    app.state.readiness_checks["database"] = database_check(engine)
+    # Readiness gets its own 1-connection pool. A full request pool means "busy", not "down":
+    # if /ready borrowed from it, a traffic spike would fail /ready on every instance and the
+    # load balancer would pull them all at once (a slowdown turned into an outage).
+    probe_engine = create_engine(
+        settings.database_url,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout_s=settings.db_pool_timeout_s,
+        connect_timeout_s=settings.db_connect_timeout_s,
+    )
+    app.state.readiness_checks["database"] = database_check(probe_engine)
     try:
         yield  # the app serves requests while paused here
     finally:
-        await engine.dispose()  # shutdown (even after an error): close every pooled connection
+        try:
+            await engine.dispose()  # shutdown (even after an error): close pooled connections
+        finally:
+            await probe_engine.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

@@ -38,8 +38,13 @@ class SqlUnitOfWork:
     async def __aenter__(self) -> Self:
         if self._session is not None:
             raise RuntimeError("UnitOfWork is already in use; create one per operation")
-        self._session = self._session_factory()
-        self._bind(self._session)  # every repository shares this one session/transaction
+        session = self._session_factory()
+        try:
+            self._bind(session)  # every repository shares this one session/transaction
+        except BaseException:
+            await session.close()  # `async with` won't call __aexit__ if __aenter__ fails
+            raise
+        self._session = session
         return self
 
     async def __aexit__(
@@ -53,13 +58,17 @@ class SqlUnitOfWork:
             return
         self._unbind()  # repositories must not outlive their session: misuse fails loudly
 
-        # rollback: a no-op after commit(), undoes everything otherwise.
-        # close: the connection goes back to the pool. Always attempt both.
         cleanup_errors: list[Exception] = []
-        for cleanup in (session.rollback, session.close):
+        try:
+            await session.rollback()  # no-op after commit(); undoes everything otherwise
+        except Exception as error:  # e.g. the connection already died
+            cleanup_errors.append(error)
+        finally:
+            # Runs even if the task is cancelled mid-rollback (CancelledError is not an
+            # Exception): the connection must always go back to the pool.
             try:
-                await cleanup()
-            except Exception as error:  # e.g. the connection already died
+                await session.close()
+            except Exception as error:
                 cleanup_errors.append(error)
         if not cleanup_errors:
             return

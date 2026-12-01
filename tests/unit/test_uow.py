@@ -1,5 +1,6 @@
 """SqlUnitOfWork lifecycle with a stand-in session (no database)."""
 
+import asyncio
 from typing import Any, cast
 
 import pytest
@@ -69,3 +70,37 @@ async def test_repositories_are_unusable_after_the_block() -> None:
 
     with pytest.raises(AttributeError):  # no silent query on a closed session
         _ = uow.products
+
+
+class CancelledDuringRollback(BrokenSession):
+    async def rollback(self) -> None:
+        raise asyncio.CancelledError  # the request was cancelled mid-rollback
+
+
+@pytest.mark.anyio
+async def test_cancelled_rollback_still_returns_the_connection() -> None:
+    session = CancelledDuringRollback()
+
+    with pytest.raises(asyncio.CancelledError):  # cancellation still propagates
+        async with make_uow(session):
+            pass
+
+    assert session.closed  # no leaked pooled connection
+
+
+class FailingBindUnitOfWork(SqlUnitOfWork):
+    def _bind(self, session: Any) -> None:
+        raise ValueError("repository setup failed")
+
+
+@pytest.mark.anyio
+async def test_failing_bind_closes_the_session_and_frees_the_unit_of_work() -> None:
+    session = BrokenSession()
+    uow = FailingBindUnitOfWork(cast(Any, lambda: session))
+
+    for _ in range(2):  # the second attempt must not say "already in use"
+        with pytest.raises(ValueError, match="repository setup failed"):
+            async with uow:
+                pass
+
+    assert session.closed

@@ -54,6 +54,7 @@ class RequestContextMiddleware:
             nonlocal status, response_started
             if message["type"] == "http.response.start":  # first message: status + headers
                 status, response_started = message["status"], True
+                message.setdefault("headers", [])  # ASGI allows a start message without headers
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id  # set, not append
             await send(message)
 
@@ -67,7 +68,9 @@ class RequestContextMiddleware:
             failed = True
             log.exception("unhandled_error", method=scope["method"], path=scope["path"])
             if response_started:
-                raise  # headers already sent: nothing safe to replace them with
+                # Headers already sent: nothing safe to replace them with. The server logs this
+                # traceback again (without our request_id); accepted, since it's rare.
+                raise
             # Last line of defense: generic body (no internals) + the request ID to quote.
             response = problem_response(500, instance=scope["path"])
             await response(scope, receive, send_with_request_id)
